@@ -4,6 +4,20 @@ const Komik = db.Komik;
 const Penulis = db.Penulis;
 const Genre = db.Genre;
 
+function parseGenreIds(genreIds) {
+    if (!genreIds) return null;
+    if (Array.isArray(genreIds)) return genreIds;
+    if (typeof genreIds === "string") {
+        const trimmed = genreIds.trim();
+        if (trimmed.startsWith("[")) {
+            const parsed = JSON.parse(trimmed);
+            return Array.isArray(parsed) ? parsed : [parsed];
+        }
+        return trimmed.split(",").map((item) => Number(item.trim()));
+    }
+    return [genreIds];
+}
+
 async function getAll(req, res) {
     try {
         const komik = await Komik.findAll({
@@ -24,7 +38,41 @@ async function getAll(req, res) {
         });
 
         return res.status(200).json(komik);
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
+}
 
+async function getById(req, res) {
+    try {
+        const { id } = req.params;
+
+        const komik = await Komik.findByPk(id, {
+            include: [
+                {
+                    model: Penulis,
+                    as: "penulis",
+                    attributes: ["id", "nama", "email"]
+                },
+                {
+                    model: Genre,
+                    as: "genre",
+                    through: {
+                        attributes: []
+                    }
+                }
+            ]
+        });
+
+        if (!komik) {
+            return res.status(404).json({
+                message: "Komik tidak ditemukan."
+            });
+        }
+
+        return res.status(200).json(komik);
     } catch (error) {
         return res.status(500).json({
             message: error.message
@@ -62,10 +110,11 @@ async function create(req, res) {
             penulis_id
         });
 
-        if (genre_ids && genre_ids.length > 0) {
+        const parsedGenreIds = parseGenreIds(genre_ids);
+        if (parsedGenreIds && parsedGenreIds.length > 0) {
             const genres = await Genre.findAll({
                 where: {
-                    id: genre_ids
+                    id: parsedGenreIds
                 }
             });
 
@@ -76,7 +125,8 @@ async function create(req, res) {
             include: [
                 {
                     model: Penulis,
-                    as: "penulis"
+                    as: "penulis",
+                    attributes: ["id", "nama", "email"]
                 },
                 {
                     model: Genre,
@@ -92,7 +142,6 @@ async function create(req, res) {
             message: "Komik berhasil ditambahkan.",
             data: result
         });
-
     } catch (error) {
         return res.status(500).json({
             message: error.message
@@ -127,10 +176,11 @@ async function update(req, res) {
             penulis_id
         });
 
-        if (genre_ids) {
+        const parsedGenreIds = parseGenreIds(genre_ids);
+        if (parsedGenreIds) {
             const genres = await Genre.findAll({
                 where: {
-                    id: genre_ids
+                    id: parsedGenreIds
                 }
             });
 
@@ -141,7 +191,8 @@ async function update(req, res) {
             include: [
                 {
                     model: Penulis,
-                    as: "penulis"
+                    as: "penulis",
+                    attributes: ["id", "nama", "email"]
                 },
                 {
                     model: Genre,
@@ -157,7 +208,6 @@ async function update(req, res) {
             message: "Komik berhasil diperbarui.",
             data: result
         });
-
     } catch (error) {
         return res.status(500).json({
             message: error.message
@@ -182,7 +232,6 @@ async function remove(req, res) {
         return res.status(200).json({
             message: "Komik berhasil dihapus."
         });
-
     } catch (error) {
         return res.status(500).json({
             message: error.message
@@ -192,6 +241,7 @@ async function remove(req, res) {
 
 module.exports = {
     getAll,
+    getById,
     create,
     update,
     remove
